@@ -886,12 +886,12 @@
           add += `- Items marked Multi-structural: Multiple facts, procedures, or steps.\n`;
           add += `- Items marked Relational: Connect, compare, analyze relationships between concepts.\n`;
           add += `- Items marked Extended Abstract: Evaluate, create, generalize, hypothesize.\n`;
-          add += `- For levels other than Extended Abstract, the first items in each competency should cycle through them before repeating, so the test starts with progressive difficulty.\n`;
+          add += `- PROGRESSIVE ITEM ORDER (MANDATORY): inside each competency every cognitive level keeps ONE unbroken run of items, in the order the levels are listed, and the test never drops back to a lower level. The size of each block is whatever the distribution above allots, and a higher level may hold more items than a lower one — only the order matters. With 5 items: Unistructural 2 / Multi-structural 2 / Relational 1 gives 1-2 Unistructural, 3-4 Multi-structural, 5 Relational; Unistructural 3 / Multi-structural 1 / Relational 1 gives 1-3 Unistructural, 4 Multi-structural, 5 Relational; Unistructural 1 / Multi-structural 3 / Relational 1 gives 1 Unistructural, 2-4 Multi-structural, 5 Relational; Unistructural 1 / Multi-structural 2 / Relational 2 gives 1 Unistructural, 2-3 Multi-structural, 4-5 Relational. What is never allowed is a cycle: 1 Unistructural, 2 Multi-structural, 3 Relational, 4 Unistructural, 5 Multi-structural.\n`;
           add += `- Extended Abstract items MUST be the LAST items of the test: place every Extended Abstract question at the end, occupying the highest item numbers. Never place them in the middle or at the beginning — all Unistructural/Multi-structural/Relational items come first.\n`;
           add += `- Match each stem opener to its cognitive level: Unistructural/Multi-structural items ask What / Who / When / Where (recall); Relational items ask Why / How / "Which scenario..."; Extended Abstract items ask "What would happen if...", "How could you...".\n\n`;
         }
         const mcq=sel.find(t=>t.id==='mcq');
-        if(mcq){add+=`\n**MCQ Formatting:**\n- Randomize correct answer position (~25% each).\n- Option lengths similar.\n- Underline before item number.\n- WH- word start, but VARY the WH word: mix What / Which / When / Where / Who / Why / How (Filipino: Ano / Alin / Kailan / Saan / Sino / Bakit / Paano). At most 1 in 4 items may start with "Which" (Filipino "Alin"), and never two "Which" items in a row.\n- 6-8 space indent for options.\n- Layout: short=1 row, medium=2 rows, long=4 rows.\n- Direct stems: "Which scenario/event/organ..." — never "Which of the following" (Filipino: never "Alin sa mga sumusunod"; use "Aling pangyayari...", "Anong..." instead).\n`;if(mcq.style==='super_stem'){add+=`- SUPER STEM: Divide ALL items into scenarios of 5 questions each. Calculate the number of scenarios from the total count (e.g., 20 items = 4 scenarios). Label each scenario "For items 1-5", "For items 6-10", "For items 11-15", etc. Each scenario must follow the cognitive level distribution above. Wrap each scenario with [SCENARIO_START] and [SCENARIO_END] tags. Min 5 sentences per scenario.\n`;}}
+        if(mcq){add+=`\n**MCQ Formatting:**\n- Randomize correct answer position (~25% each).\n- Option lengths similar.\n- Underline before item number.\n- WH- word start, but VARY the WH word: mix What / Which / When / Where / Who / Why / How (Filipino: Ano / Alin / Kailan / Saan / Sino / Bakit / Paano). At most 1 in 4 items may start with "Which" (Filipino "Alin"), and never two "Which" items in a row.\n- 6-8 space indent for options.\n- Layout: short=1 row, medium=2 rows, long=4 rows.\n- Direct stems: "Which scenario/event/organ..." — never "Which of the following" (Filipino: never "Alin sa mga sumusunod"; use "Aling pangyayari...", "Anong..." instead).\n`;if(mcq.style==='super_stem'){add+=`- SUPER STEM: Divide ALL items into scenarios of 5 questions each. Calculate the number of scenarios from the total count (e.g., 20 items = 4 scenarios). Label each scenario "For items 1-5", "For items 6-10", "For items 11-15", etc. Each scenario must follow the cognitive level distribution above. Inside a scenario the five items climb the same way, as contiguous ascending blocks sized by the distribution above (e.g. 1-2 Unistructural, 3-4 Multi-structural, 5 Relational; or 1-3 Unistructural, 4 Multi-structural, 5 Relational; or 1 Unistructural, 2-3 Multi-structural, 4-5 Relational), and a scenario never opens with a higher level and then falls back to a lower one. Wrap each scenario with [SCENARIO_START] and [SCENARIO_END] tags. Min 5 sentences per scenario.\n`;}}
         const bl=sel.find(t=>t.id==='blanks');
         if(bl){add+=`\n**Fill Blanks:** Word Bank above questions as a 2-column Markdown table (Column 1: Term, Column 2: Definition/Answer). Use a header row and a '|---|---|' delimiter row.\n`;if(bl.style==='paragraph'){add+=`- PARAGRAPH FORMAT: coherent passage with numbered blanks.\n`;}else{add+=`- SENTENCE FORMAT: isolated sentences.\n`;}}
         if(sel.some(t=>['essay','explanation','reflection'].includes(t.id))){add+=`\n**Essay/Explanation/Reflection:** Provide Holistic Rubric formatted as a Markdown table with columns: Score | Criteria | Description. Use a header row and a '|---|---|---|' delimiter row.\n`;}
@@ -1538,9 +1538,8 @@
             const numCells = cells.filter(c => IA_NUM_CELL.test(c));
             if (!numCells.length) continue;
             // The longest text cell is the competency — but only among
-            // cells that are not the subject or a column header; in a wide
-            // row the last pure-number cell is the "Total" column, not an
-            // item number.
+            // cells that are not the subject, a column header or a bare
+            // number/percentage.
             const texts = cells.filter(c =>
               !IA_NUM_CELL.test(c) && !IA_MEASURE_CELL.test(c) && !/:$/.test(c) && !isSubjectish(c));
             if (!texts.length) continue;
@@ -1576,6 +1575,24 @@
           assign(nums, m[m.length - 1]);
         }
         return map;
+      };
+
+      /* The TOS already states how many items the test has — read the highest
+         item number off its lines so the score grid is ready the moment the
+         document lands, instead of making the teacher type it again. */
+      const iaGuessItemCount = (text) => {
+        let max = 0;
+        for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+          const line = raw.trim();
+          if (!line) continue;
+          const m =
+            line.match(/^item\s*(\d+)\s*[:\-–.)]/i) ||
+            line.match(/^(\d+)\s*[-–]\s*(\d+)\s*[.):\-–]?\s/) ||
+            line.match(/^(\d+)\s*[.)]\s/);
+          const n = m ? Number(m[1]) : 0;
+          if (n > max) max = n;
+        }
+        return max >= 1 && max <= 200 ? max : 0;
       };
 
       const ItemAnalyzer = () => {
@@ -2286,16 +2303,37 @@
         };
         const setMetaField = (key, value) => setMeta(prev => ({ ...prev, [key]: value }));
 
+        const pickFile = async (file) => {
+          setTosFile(file);
+          /* The TOS already says how many items the test has — read that off the
+             document so the score grid is ready straight away, instead of making
+             the teacher type the count a second time. A file that cannot be read
+             just leaves the field empty, exactly as before. */
+          try {
+            const text = await extractTosText(file);
+            const guess = iaGuessItemCount(text);
+            if (guess > 0) {
+              setItemCount(guess);
+              setSections(prev => prev.map(s => ({
+                ...s,
+                scores: Array.from({ length: guess }, (_, i) =>
+                  s.scores.find(x => x.itemNo === i + 1) || { itemNo: i + 1, score: '', competency: '' }
+                )
+              })));
+            }
+          } catch (err) { /* unreadable file — the teacher types the count manually */ }
+        };
+
         const handleDragOver = (e) => { e.preventDefault(); setIsDragging(true); };
         const handleDragLeave = () => { setIsDragging(false); };
         const handleDrop = (e) => {
           e.preventDefault(); setIsDragging(false);
           const file = e.dataTransfer.files[0];
-          if (file) setTosFile(file);
+          if (file) pickFile(file);
         };
-        const handleFileSelect = (e) => {
+        const handleFileSelect = async (e) => {
           const file = e.target.files[0];
-          if (file) setTosFile(file);
+          if (file) pickFile(file);
         };
 
         /* Mammoth gives real HTML — keep the table grid (" | " per cell, one

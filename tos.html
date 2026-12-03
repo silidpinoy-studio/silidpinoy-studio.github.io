@@ -798,7 +798,7 @@
                 </span>
                 <div>
                   <h3 className="text-sm font-bold">Learning Competencies</h3>
-                  <p className="text-[11px] text-ink/45">Items are distributed by teaching hours, then placed in round-robin order</p>
+                  <p className="text-[11px] text-ink/45">Items are distributed by teaching hours, then placed in progressive level order</p>
                 </div>
               </div>
               <div className="space-y-3 mb-4">
@@ -1349,8 +1349,9 @@
         const totalItemsCount = computedItems.reduce((a, b) => a + b, 0);
         const cogWeights = cognitiveLevels.map(lvl => Number(lvl.pct) || 0);
         /* Extended Abstract items always occupy the LAST item numbers of the whole test,
-           grouped at the end after every other cognitive level. Everything else keeps the
-           progressive round-robin so a competency still opens with easier items. */
+           grouped at the end after every other cognitive level. Everything else climbs
+           in ascending level order as one contiguous run per level, so an item never
+           drops back to a lower level than the one before it. */
         const levelCountsPerRow = buildSoloLevelCounts(computedItems, cogWeights, competencies, allocationMode, cognitiveLevels);
         const eaIdx = cognitiveLevels.findIndex(lvl => /extended\s*abstract/i.test(String(lvl.name || '')));
         const eaTotal = eaIdx >= 0 ? levelCountsPerRow.reduce((sum, lc) => sum + (lc[eaIdx] || 0), 0) : 0;
@@ -1365,20 +1366,28 @@
           for (let i = 0; i < itemCount - eaCount; i++) nonEaNumbers.push(currentItemTracker++);
           const eaNumbers = [];
           for (let i = 0; i < eaCount; i++) eaNumbers.push(eaItemTracker++);
-          /* Round-robin: cycle through the non-Extended-Abstract levels so items are
-             progressive. E.g. targets [3,1,1] with items [1,2,3,4,5] →
-             U:1,4,5  M:2  R:3 — first 3 items cover all 3 levels */
+          /* Contiguous blocks: each level holds ONE unbroken run of item numbers, in
+             the level order of the sheet, so the difficulty only climbs.
+             E.g. counts [2,2,1] with items [1,2,3,4,5] → U:1,2  M:3,4  R:5.
+             A level is never revisited once the next one has started. */
           const buckets = levelItemCounts.map(() => []);
           if (eaIdx >= 0) buckets[eaIdx] = eaNumbers;
-          const remaining = levelItemCounts.map((c, li) => li === eaIdx ? 0 : c);
-          let ri = 0;
-          const numLevels = buckets.length;
-          for (let n = 0; n < nonEaNumbers.length; n++) {
-            /* Skip levels already at their target */
-            while (remaining[ri] <= 0) ri = (ri + 1) % numLevels;
-            buckets[ri].push(nonEaNumbers[n]);
-            remaining[ri]--;
-            ri = (ri + 1) % numLevels;
+          let cursor = 0;
+          levelItemCounts.forEach((count, li) => {
+            if (li === eaIdx) return;
+            for (let k = 0; k < count && cursor < nonEaNumbers.length; k++) {
+              buckets[li].push(nonEaNumbers[cursor++]);
+            }
+          });
+          /* Rounding can leave a spare item without a level count; it joins the
+             last level that does have items so the cells still cover every item. */
+          if (cursor < nonEaNumbers.length) {
+            let lastLevel = -1;
+            levelItemCounts.forEach((count, li) => { if (li !== eaIdx && count > 0) lastLevel = li; });
+            if (lastLevel < 0) levelItemCounts.forEach((count, li) => { if (li !== eaIdx) lastLevel = li; });
+            if (lastLevel >= 0) {
+              while (cursor < nonEaNumbers.length) buckets[lastLevel].push(nonEaNumbers[cursor++]);
+            }
           }
           rowPlacements.push([...nonEaNumbers, ...eaNumbers]);
           rowLevelBuckets.push(buckets);
